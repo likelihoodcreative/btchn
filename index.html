@@ -124,7 +124,10 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
 .addto b{color:var(--acc);font-weight:600}
 .hint{font-size:13px;color:var(--mute);margin:12px 0 0;max-width:60ch}
 .acts{display:flex;gap:8px;margin-top:10px}
-.acts button{flex:1}
+.acts button,.imp{flex:1}
+.imp{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:8px;cursor:pointer;position:relative}
+.imp:hover{border-color:var(--ink)}.imp:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.imp input{position:absolute;opacity:0;width:1px;height:1px}
 </style>
 <aside class="rack">
   <header class="top">
@@ -175,6 +178,7 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
     <h2>Presets</h2>
     <div class="chips" id="pre"></div>
     <div class="acts"><button id="rnd">Randomise settings</button></div>
+    <div class="acts"><button id="exp">Export settings</button><label class="imp"><input type="file" id="imp" accept=".json,application/json">Import settings</label></div>
   </div>
 </aside>
 </main>
@@ -316,9 +320,25 @@ const P={
   'Overdrive':()=>[fx('amplify',{gain:9}),fx('distortion',{drive:20})]
 };
 let st={enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
-try{const v=JSON.parse(localStorage.getItem('databender2')||'null');if(v&&Array.isArray(v.chain)){
-  v.chain=v.chain.filter(f=>f&&S[f.type]).map(f=>({type:f.type,on:f.on!==false,r:Array.isArray(f.r)?f.r:null,p:Object.assign(mk(f.type).p,f.p)}));
-  if(v.mode==='planar')v.mode='seq';st=Object.assign(st,v)}}catch(e){}
+const num=(x,d)=>typeof x==='number'&&isFinite(x)?x:d;
+function clean(v){
+  if(!v||typeof v!=='object'||!Array.isArray(v.chain))return null;
+  const o={};
+  if(['ulaw','alaw','u8','s8'].includes(v.enc))o.enc=v.enc;
+  if(v.mode==='planar')o.mode='seq';else if(['rgb','rgbx','seq'].includes(v.mode))o.mode=v.mode;
+  if([0,800,1200,1600,2400].includes(v.size))o.size=v.size;
+  if([8000,22050,44100,96000].includes(v.rate))o.rate=v.rate;
+  if(typeof v.vol==='number')o.vol=Math.min(1,Math.max(0,v.vol));
+  o.chain=v.chain.filter(f=>f&&S[f.type]).map(f=>{
+    const d=mk(f.type);
+    for(const q of S[f.type].p){const x=f.p&&f.p[q.k];if(q.o){if(q.o.some(([k])=>k===x))d.p[q.k]=x}else d.p[q.k]=Math.min(q.max,Math.max(q.min,num(x,q.d)))}
+    d.on=f.on!==false;
+    if(Array.isArray(f.r)&&f.r.length===2){const a=Math.min(1,Math.max(0,num(f.r[0],0))),b=Math.min(1,Math.max(0,num(f.r[1],1)));if(b>a)d.r=[a,b]}
+    return d;
+  });
+  return o;
+}
+try{const v=clean(JSON.parse(localStorage.getItem('databender2')||'null'));if(v)st=Object.assign(st,v)}catch(e){}
 
 const fmt=(v,q)=>{const a=Math.abs(v);return(q.step>=1?String(Math.round(v)):a>=100?v.toFixed(0):a>=10?v.toFixed(1):a>=.1||v===0?v.toFixed(2):v.toPrecision(2))+(q.u||'')};
 const toT=(q,v)=>q.log?1000*Math.log(v/q.min)/Math.log(q.max/q.min):1000*(v-q.min)/(q.max-q.min);
@@ -556,6 +576,20 @@ $('save').addEventListener('click',()=>{
   },'image/png');
 });
 
+$('exp').addEventListener('click',async()=>{
+  const json=JSON.stringify({app:'databender',version:1,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,chain:st.chain},null,2);
+  const name=fname+'-settings.json';
+  if(dl){try{await dl.save({filename:name,data:json});msg('Saved '+name);return}catch(err){if(err&&err.code==='declined'){msg('Export cancelled.');return}}}
+  try{await navigator.clipboard.writeText(json);msg('Settings copied to the clipboard as JSON. Paste into a .json file to keep them.')}catch(e){msg('Could not export settings in this view.')}
+});
+$('imp').addEventListener('change',e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  f.text().then(t=>{
+    const v=clean(JSON.parse(t));if(!v)throw new Error('no effect chain found');
+    const prev=st.size;st=Object.assign({},st,v);commit();render();if(st.size!==prev)load();else{stop();schedule()}paint();
+    msg('Loaded '+f.name+': '+st.chain.length+' effect'+(st.chain.length===1?'':'s')+'.');
+  }).catch(err=>msg('Could not read '+f.name+': '+(err.message||'not a settings file')));
+});
 render();
 fetch('default.jpg').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b)).then(b=>{src=b;fname='beatchain';load()}).catch(()=>{src=sample();$('note').textContent='Sample image drawn by the page. Open or drop your own.';load()});
 }
