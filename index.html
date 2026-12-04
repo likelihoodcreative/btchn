@@ -28,22 +28,25 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
 </head>
 <body>
 <style>
-.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;grid-column:1/-1;padding-bottom:8px}
-.top h1{font-size:clamp(32px,4vw,44px);font-weight:800;letter-spacing:-.02em}
-.top p{margin:0;color:var(--mute);max-width:60ch}
+.top{padding:4px 0 14px;border-bottom:1px solid var(--line)}
+.top h1{font-size:32px;font-weight:800;letter-spacing:-.02em}
+.top p{margin:6px 0 0;color:var(--mute);font-size:14px}
+.app{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:380px minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}.rack{overflow-y:auto;border-right:1px solid var(--line)}.stage{order:2;height:100%}}
 </style>
 <main class="app">
 <style>
-.stage{--m:5vw;background:var(--stage);color:#ececec;padding:5vh var(--m) 28px}
-.mon{position:relative;display:grid;place-items:center;min-height:120px}
+.stage{--m:clamp(16px,3vw,40px);display:flex;flex-direction:column;background:var(--stage);color:#ececec;padding:var(--m) var(--m) 16px;min-height:0}
+.mon{position:relative;flex:1;min-height:0;display:grid;place-items:center}
+@media(max-width:899px){.stage{height:100svh}}
 .imgw{position:relative;line-height:0;box-shadow:0 20px 60px rgba(0,0,0,.5)}
-#cv{display:block;width:min(90vw,calc(90vh * var(--ar,1.5)));height:auto}
+#cv{display:block}
 #ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .busy{position:absolute;top:10px;right:10px;font-size:13px;background:var(--acc);color:#fff;padding:4px 10px;border-radius:99px;opacity:0;transition:opacity .2s;line-height:1.5}
 .busy.on{opacity:1}
 .drop{position:absolute;inset:0;display:none;place-items:center;border:2px dashed var(--acc);border-radius:12px;background:rgba(13,13,13,.85);font-size:20px;font-weight:700}
 .drop.on{display:grid}
-.wave{position:relative;height:140px;margin-top:calc(var(--m)/2)}
+.wave{position:relative;flex:none;height:clamp(90px,16vh,150px);margin-top:calc(var(--m)/2)}
 #wv{position:absolute;inset:0;width:100%;height:100%;cursor:text;touch-action:none;border-radius:6px;background:#171717}
 .selinfo{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:#a8a8a8;padding-top:6px;font-variant-numeric:tabular-nums;min-height:1.6em}
 .selinfo b{color:#ececec;font-weight:500}
@@ -85,10 +88,9 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
   <p class="msg" id="msg" aria-live="polite"></p>
 </section>
 <style>
-.rack{padding:40px 5vw 64px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 4vw;align-items:start}
-.grp{padding:16px 0}
-.grp.wide{order:3;grid-column:1/-1;border-top:1px solid var(--line)}
-#chain{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:0 12px;align-items:start}
+.rack{padding:20px 20px 48px}
+.grp{padding:16px 0;border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
 .grp h2{font-size:20px;font-weight:700;margin-bottom:12px}
 .lbl{display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .lbl select{color:var(--ink);width:100%}
@@ -162,7 +164,7 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
       <div class="lbl">&nbsp;<button id="undo">Undo</button></div>
     </div>
   </div>
-  <div class="grp wide">
+  <div class="grp">
     <h2>Effect chain</h2>
     <div id="chain"></div>
     <p class="addto" id="addto"></p>
@@ -427,14 +429,17 @@ function drawOv(){
   }
 }
 function paint(){drawWave();drawOv()}
+const mon=document.querySelector('.mon');
+function fit(){if(!W)return;const r=mon.getBoundingClientRect(),ar=W/H;let w=r.width,hh=w/ar;if(hh>r.height){hh=r.height;w=hh*ar}cv.style.width=Math.floor(w)+'px';cv.style.height=Math.floor(hh)+'px'}
+new ResizeObserver(fit).observe(mon);
 new ResizeObserver(()=>buildWave()).observe(wv);
 
 function load(){
   if(!src)return;stop();
   const sw=src.width,sh=src.height,lim=+st.size,sc=lim?Math.min(1,lim/Math.max(sw,sh)):1;
   W=Math.max(1,Math.round(sw*sc));H=Math.max(1,Math.round(sh*sc));
-  cv.width=ov.width=W;cv.height=ov.height=H;cv.style.setProperty('--ar',W/H);ctx.clearRect(0,0,W,H);ctx.drawImage(src,0,0,W,H);
-  orig=ctx.getImageData(0,0,W,H);out=null;cur=null;stat(0);render();buildWave();schedule();
+  cv.width=ov.width=W;cv.height=ov.height=H;ctx.clearRect(0,0,W,H);ctx.drawImage(src,0,0,W,H);
+  orig=ctx.getImageData(0,0,W,H);out=null;cur=null;fit();stat(0);render();buildWave();schedule();
 }
 function sample(){
   const c=document.createElement('canvas');c.width=1400;c.height=1000;const g=c.getContext('2d');
