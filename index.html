@@ -133,7 +133,7 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
 <aside class="rack">
   <div class="grp">
     <label class="file"><input type="file" id="file" accept="image/*">Open image</label>
-    <p class="src" id="note">Sample image drawn by the page. Open or drop your own.</p>
+    <p class="src" id="note">Default image. Open or drop your own.</p>
     <div class="two">
       <label class="lbl">Read bytes as
         <select id="enc">
@@ -315,8 +315,8 @@ const P={
   'Spliced':()=>[fx('reverse',{pattern:'whole'},[.30,.42]),fx('echo',{delay:3.5,decay:.6},[.55,.75]),fx('bitcrush',{bits:2,hold:6},[.82,.86])],
   'Overdrive':()=>[fx('amplify',{gain:9}),fx('distortion',{drive:20})]
 };
-let st={enc:'ulaw',mode:'rgb',size:1600,rate:44100,vol:.35,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
-try{const v=JSON.parse(localStorage.getItem('databender')||'null');if(v&&Array.isArray(v.chain)){
+let st={enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
+try{const v=JSON.parse(localStorage.getItem('databender2')||'null');if(v&&Array.isArray(v.chain)){
   v.chain=v.chain.filter(f=>f&&S[f.type]).map(f=>({type:f.type,on:f.on!==false,r:Array.isArray(f.r)?f.r:null,p:Object.assign(mk(f.type).p,f.p)}));
   if(v.mode==='planar')v.mode='seq';st=Object.assign(st,v)}}catch(e){}
 
@@ -356,7 +356,7 @@ $('add').innerHTML=Object.keys(S).map(k=>`<button data-add="${k}">${S[k].n}</but
 $('pre').innerHTML=Object.keys(P).map(k=>`<button data-p="${k}">${k}</button>`).join('');
 
 let hist=[],last=JSON.stringify(st);
-function save(){try{localStorage.setItem('databender',last)}catch(e){}}
+function save(){try{localStorage.setItem('databender2',last)}catch(e){}}
 function commit(){const j=JSON.stringify(st);if(j===last)return;hist.push(last);if(hist.length>60)hist.shift();last=j;$('undo').disabled=false;save()}
 function undo(){if(!hist.length)return;const prev=st.size;last=hist.pop();st=JSON.parse(last);save();render();if(st.size!==prev)load();else schedule();paint()}
 
@@ -554,7 +554,7 @@ $('save').addEventListener('click',()=>{
 });
 
 render();
-src=sample();load();
+fetch('default.jpg').then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>createImageBitmap(b)).then(b=>{src=b;fname='beatchain';load()}).catch(()=>{src=sample();$('note').textContent='Sample image drawn by the page. Open or drop your own.';load()});
 }
 </script>
 </body>
