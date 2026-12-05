@@ -196,6 +196,7 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
     <div class="chips" id="pre"></div>
     <div class="acts"><button id="rnd">Randomise settings</button></div>
     <div class="acts"><button id="exp">Export settings</button><label class="imp"><input type="file" id="imp" accept=".json,application/json">Import settings</label></div>
+    <div class="acts"><button id="fresh">Start from scratch</button></div>
   </div>
 </aside>
 </main>
@@ -634,6 +635,11 @@ $('save').addEventListener('click',()=>{
   },'image/png');
 });
 
+$('fresh').addEventListener('click',()=>{
+  stop();sel=null;cursor=0;src2=null;name2='';orig2=null;
+  st=Object.assign({},st,{enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,stereo:false,view:'mix',off:0,bal:.5,chain:[]});
+  commit();load();msg('Cleared. Undo brings it back.');
+});
 $('exp').addEventListener('click',async()=>{
   const json=JSON.stringify({app:'databender',version:2,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,stereo:st.stereo,view:st.view,off:st.off,bal:st.bal,chain:st.chain},null,2);
   const name=fname+'-settings.json';
