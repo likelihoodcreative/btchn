@@ -99,6 +99,8 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 .file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .src{font-size:13px;color:var(--mute);margin:8px 0 0}
+.stopts{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.stopts .src{margin:0 0 2px}
 .fx{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
 .fx.off .ps{opacity:.4}
 .fx header{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-bottom:1px solid var(--line)}
@@ -165,6 +167,20 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
         </select>
       </label>
       <div class="lbl">&nbsp;<button id="undo">Undo</button></div>
+    </div>
+    <div class="two">
+      <label class="lbl">Channels
+        <select id="stereo"><option value="0">Mono</option><option value="1">Stereo</option></select>
+      </label>
+      <label class="lbl" id="viewL">Show
+        <select id="view"><option value="mix">Mix of left and right</option><option value="L">Left only</option><option value="R">Right only</option></select>
+      </label>
+    </div>
+    <div id="stOpts" class="stopts" hidden>
+      <p class="src" id="rname">Right: same image as left</p>
+      <div class="acts"><label class="imp"><input type="file" id="file2" accept="image/*">Open right image</label><button id="same2">Use same image</button></div>
+      <label class="pr"><span>R offset</span><input type="range" id="off" min="0" max="1000" aria-label="Right channel offset"><output id="offo"></output></label>
+      <label class="pr"><span>Mix</span><input type="range" id="bal" min="0" max="1000" aria-label="Right channel share of the mix"><output id="balo"></output></label>
     </div>
   </div>
   <div class="grp">
@@ -280,16 +296,33 @@ const FX={
   },
   amplify(s,p){const g=Math.pow(10,p.gain/20)*(p.pol==='inv'?-1:1);for(let n=0;n<s.length;n++)s[n]*=g}
 };
+function crossfeed(l,r,p){const a=p.amount*.5,sg=p.pol==='inv'?-1:1;for(let i=0;i<l.length;i++){const x=l[i],y=r[i];l[i]=x*(1-a)+sg*y*a;r[i]=y*(1-a)+sg*x*a}}
 onmessage=e=>{
-  const{id,buf,w,h,kind,mode,chain}=e.data,t0=performance.now(),px=new Uint8ClampedArray(buf);
-  const s=decodeStream(px,w,h,kind,mode),N=s.length,R=mode==='seq'?w:w*(mode==='rgbx'?4:3);
-  for(const f of chain){
-    if(!f.on||!FX[f.type])continue;
-    let a=0,b=N;if(f.r){a=Math.max(0,Math.floor(f.r[0]*N));b=Math.min(N,Math.max(a+2,Math.ceil(f.r[1]*N)))}
-    FX[f.type](a===0&&b===N?s:s.subarray(a,b),f.p,R);
+  const{id,buf,buf2,w,h,kind,mode,chain,stereo,offset,view,bal}=e.data,t0=performance.now(),px=new Uint8ClampedArray(buf);
+  const L=decodeStream(px,w,h,kind,mode),N=L.length,R=mode==='seq'?w:w*(mode==='rgbx'?4:3);
+  let Rs=null;
+  if(stereo){
+    Rs=buf2?decodeStream(new Uint8ClampedArray(buf2),w,h,kind,mode):L.slice();
+    const d=Math.round(offset*R)%N;
+    if(d){const t=new Float32Array(N);for(let i=0;i<N;i++){const j=((i-d)%N+N)%N;t[i]=Rs[j]}Rs=t}
   }
-  encodeStream(s,px,w,h,kind,mode);
-  postMessage({id,w,h,kind,mode,buf:px.buffer,ms:performance.now()-t0},[px.buffer]);
+  const sub=(s,a,b)=>a===0&&b===N?s:s.subarray(a,b);
+  for(const f of chain){
+    if(!f.on)continue;
+    let a=0,b=N;if(f.r){a=Math.max(0,Math.floor(f.r[0]*N));b=Math.min(N,Math.max(a+2,Math.ceil(f.r[1]*N)))}
+    if(f.type==='crossfeed'){if(Rs)crossfeed(sub(L,a,b),sub(Rs,a,b),f.p);continue}
+    if(!FX[f.type])continue;
+    const ch=f.ch||'both';
+    if(!Rs||ch!=='R')FX[f.type](sub(L,a,b),f.p,R);
+    if(Rs&&ch!=='L')FX[f.type](sub(Rs,a,b),f.p,R);
+  }
+  let O=L;
+  if(Rs){if(view==='R')O=Rs;else if(view==='mix'){O=new Float32Array(N);for(let i=0;i<N;i++)O[i]=L[i]*(1-bal)+Rs[i]*bal}}
+  encodeStream(O,px,w,h,kind,mode);
+  const bL=new Uint8Array(N);for(let i=0;i<N;i++)bL[i]=toByte(L[i],kind);
+  let bR=null;if(Rs){bR=new Uint8Array(N);for(let i=0;i<N;i++)bR[i]=toByte(Rs[i],kind)}
+  const tr=[px.buffer,bL.buffer];if(bR)tr.push(bR.buffer);
+  postMessage({id,w,h,kind,mode,buf:px.buffer,bL:bL.buffer,bR:bR?bR.buffer:null,ms:performance.now()-t0},tr);
 };
 </script>
 
@@ -305,9 +338,10 @@ const S={
   distortion:{n:'Distortion',p:[{k:'drive',l:'Drive',min:1,max:60,log:1,d:8},{k:'mix',l:'Wet',min:0,max:1,d:1}]},
   bitcrush:{n:'Bitcrush',p:[{k:'bits',l:'Bits',min:1,max:12,step:1,d:4},{k:'hold',l:'Hold',min:1,max:64,step:1,d:2,u:' smp'}]},
   reverse:{n:'Reverse',p:[{k:'pattern',l:'Pattern',o:[['whole','Whole range'],['alt','Every other chunk'],['all','Every chunk']],d:'whole'},{k:'len',l:'Chunk',min:.01,max:100,log:1,d:1,u:' rows'}]},
-  amplify:{n:'Amplify',p:[{k:'gain',l:'Gain',min:-24,max:24,d:6,u:' dB'},{k:'pol',l:'Polarity',o:[['norm','Normal'],['inv','Inverted']],d:'norm'}]}
+  amplify:{n:'Amplify',p:[{k:'gain',l:'Gain',min:-24,max:24,d:6,u:' dB'},{k:'pol',l:'Polarity',o:[['norm','Normal'],['inv','Inverted']],d:'norm'}]},
+  crossfeed:{n:'Crossfeed',stereo:1,p:[{k:'amount',l:'Amount',min:0,max:1,d:.5},{k:'pol',l:'Polarity',o:[['norm','Normal (blend)'],['inv','Inverted (difference)']],d:'norm'}]}
 };
-const mk=t=>{const p={};for(const q of S[t].p)p[q.k]=q.d;return{type:t,on:true,r:null,p}};
+const mk=t=>{const p={};for(const q of S[t].p)p[q.k]=q.d;return{type:t,on:true,ch:'both',r:null,p}};
 const fx=(t,o,r)=>{const f=mk(t);Object.assign(f.p,o||{});if(r)f.r=r;return f};
 const P={
   'Tape echo':()=>[fx('echo',{delay:.5,decay:.55})],
@@ -319,7 +353,8 @@ const P={
   'Spliced':()=>[fx('reverse',{pattern:'whole'},[.30,.42]),fx('echo',{delay:3.5,decay:.6},[.55,.75]),fx('bitcrush',{bits:2,hold:6},[.82,.86])],
   'Overdrive':()=>[fx('amplify',{gain:9}),fx('distortion',{drive:20})]
 };
-let st={enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
+let st={enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,stereo:false,view:'mix',off:0,bal:.5,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
+const QO={min:-20,max:20,d:0,u:' rows'},QB={min:0,max:1,d:.5};
 const num=(x,d)=>typeof x==='number'&&isFinite(x)?x:d;
 function clean(v){
   if(!v||typeof v!=='object'||!Array.isArray(v.chain))return null;
@@ -329,10 +364,14 @@ function clean(v){
   if([0,800,1200,1600,2400].includes(v.size))o.size=v.size;
   if([8000,22050,44100,96000].includes(v.rate))o.rate=v.rate;
   if(typeof v.vol==='number')o.vol=Math.min(1,Math.max(0,v.vol));
+  if(typeof v.stereo==='boolean')o.stereo=v.stereo;
+  if(['mix','L','R'].includes(v.view))o.view=v.view;
+  if(typeof v.off==='number'&&isFinite(v.off))o.off=Math.min(QO.max,Math.max(QO.min,v.off));
+  if(typeof v.bal==='number'&&isFinite(v.bal))o.bal=Math.min(1,Math.max(0,v.bal));
   o.chain=v.chain.filter(f=>f&&S[f.type]).map(f=>{
     const d=mk(f.type);
     for(const q of S[f.type].p){const x=f.p&&f.p[q.k];if(q.o){if(q.o.some(([k])=>k===x))d.p[q.k]=x}else d.p[q.k]=Math.min(q.max,Math.max(q.min,num(x,q.d)))}
-    d.on=f.on!==false;
+    d.on=f.on!==false;if(['both','L','R'].includes(f.ch))d.ch=f.ch;
     if(Array.isArray(f.r)&&f.r.length===2){const a=Math.min(1,Math.max(0,num(f.r[0],0))),b=Math.min(1,Math.max(0,num(f.r[1],1)));if(b>a)d.r=[a,b]}
     return d;
   });
@@ -346,9 +385,9 @@ const fromT=(q,t)=>{let v=q.log?q.min*Math.pow(q.max/q.min,t/1000):q.min+(q.max-
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true}),ov=$('ov'),wv=$('wv');
-let src=null,orig=null,out=null,cur=null,curMode='rgb',W=0,H=0,job=0,busy=false,pend=false,raf=0,cmpOn=false,fname='sample';
+let src=null,src2=null,name2='',orig2=null,orig=null,out=null,cur=null,curMode='rgb',W=0,H=0,job=0,busy=false,pend=false,raf=0,cmpOn=false,fname='sample';
 let sel=null,cursor=0,ph=null,wcache=null;
-const total=()=>cur?cur.length:W*H*(st.mode==='rgbx'?4:3);
+const total=()=>cur?cur.L.length:W*H*(st.mode==='rgbx'?4:3);
 const secs=f=>(f*total()/st.rate).toFixed(2)+' s';
 const rangeText=r=>`${secs(r[0])} – ${secs(r[1])}`;
 
@@ -357,13 +396,18 @@ function card(f,i,len){
   const ps=s.p.map(q=>q.o
     ?`<label class="pr"><span>${q.l}</span><select data-k="${q.k}">${q.o.map(([v,l])=>`<option value="${v}"${f.p[q.k]===v?' selected':''}>${l}</option>`).join('')}</select></label>`
     :`<label class="pr"><span>${q.l}</span><input type="range" min="0" max="1000" value="${Math.round(toT(q,f.p[q.k]))}" data-k="${q.k}" aria-label="${s.n} ${q.l}"><output>${esc(fmt(f.p[q.k],q))}</output></label>`).join('');
+  const chs=st.stereo&&!s.stereo?`<label class="pr"><span>Channel</span><select data-ch="1">${[['both','Left and right'],['L','Left only'],['R','Right only']].map(([v,l])=>`<option value="${v}"${(f.ch||'both')===v?' selected':''}>${l}</option>`).join('')}</select></label>`:'';
   const rg=`<div class="rg"><span>Range</span><b class="${f.r?'on':''}">${f.r?rangeText(f.r):'Whole image'}</b><button data-a="sel"${sel?'':' disabled'}>Use selection</button>${f.r?'<button data-a="all">Whole</button>':''}</div>`;
-  return `<article class="fx${f.on?'':' off'}" data-i="${i}"><header><label class="tg"><input type="checkbox" data-a="on"${f.on?' checked':''}><b>${s.n}</b></label><span class="tl"><button data-a="up" aria-label="Move ${s.n} up"${i?'':' disabled'}>↑</button><button data-a="dn" aria-label="Move ${s.n} down"${i<len-1?'':' disabled'}>↓</button><button data-a="rm" aria-label="Remove ${s.n}">×</button></span></header><div class="ps">${ps}${rg}</div></article>`;
+  return `<article class="fx${f.on?'':' off'}" data-i="${i}"><header><label class="tg"><input type="checkbox" data-a="on"${f.on?' checked':''}><b>${s.n}</b></label><span class="tl"><button data-a="up" aria-label="Move ${s.n} up"${i?'':' disabled'}>↑</button><button data-a="dn" aria-label="Move ${s.n} down"${i<len-1?'':' disabled'}>↓</button><button data-a="rm" aria-label="Remove ${s.n}">×</button></span></header><div class="ps">${chs}${ps}${rg}</div></article>`;
 }
 function render(){
   $('chain').innerHTML=st.chain.length?st.chain.map((f,i)=>card(f,i,st.chain.length)).join(''):'<p class="empty">No effects yet. Add one below.</p>';
   $('enc').value=st.enc;$('mode').value=st.mode;$('size').value=String(st.size);$('rate').value=String(st.rate);$('vol').value=st.vol;
   $('undo').disabled=!hist.length;selText();
+  $('stereo').value=st.stereo?'1':'0';$('view').value=st.view;$('stOpts').hidden=!st.stereo;$('viewL').style.visibility=st.stereo?'visible':'hidden';
+  $('off').value=Math.round(toT(QO,st.off));$('offo').textContent=fmt(st.off,QO);$('bal').value=Math.round(toT(QB,st.bal));$('balo').textContent=Math.round(st.bal*100)+'% R';
+  $('rname').textContent=src2?'Right: '+name2:'Right: same image as left';$('same2').hidden=!src2;
+  $('add').innerHTML=Object.keys(S).filter(k=>st.stereo||!S[k].stereo).map(k=>`<button data-add="${k}">${S[k].n}</button>`).join('');
 }
 function selText(){
   $('addto').innerHTML=sel?`New effects apply to the selection, <b>${rangeText(sel)}</b>.`:'New effects apply to the whole image.';
@@ -372,7 +416,6 @@ function selText(){
     ?`<span>Selection <b>${rangeText(sel)}</b></span><span>${((sel[1]-sel[0])*len/st.rate).toFixed(2)} s long</span><span>Esc to clear</span>`
     :`<span>Drag on the waveform to select. Click to set the play start (<b>${secs(cursor)}</b>).</span>`;
 }
-$('add').innerHTML=Object.keys(S).map(k=>`<button data-add="${k}">${S[k].n}</button>`).join('');
 $('pre').innerHTML=Object.keys(P).map(k=>`<button data-p="${k}">${k}</button>`).join('');
 
 let hist=[],last=JSON.stringify(st);
@@ -382,19 +425,20 @@ function undo(){if(!hist.length)return;const prev=st.size;last=hist.pop();st=JSO
 
 const wk=new Worker(URL.createObjectURL(new Blob([$('codec').textContent,'\n',$('wk').textContent],{type:'text/javascript'})));
 function msg(t){$('msg').textContent=t||''}
-function stat(ms){const n=total();$('stat').textContent=`${W} × ${H} px · ${(n/1e6).toFixed(1)}M samples · ${(n/st.rate).toFixed(1)} s at ${st.rate/1000} kHz`+(ms?` · processed in ${Math.round(ms)} ms`:'')}
+function stat(ms){const n=total();$('stat').textContent=`${W} × ${H} px · ${(n/1e6).toFixed(1)}M samples${st.stereo?' × 2 ch':''} · ${(n/st.rate).toFixed(1)} s at ${st.rate/1000} kHz`+(ms?` · processed in ${Math.round(ms)} ms`:'')}
 function run(){
   if(!orig)return;if(busy){pend=true;return}
   busy=true;pend=false;$('busy').classList.add('on');
-  const buf=orig.data.slice().buffer;
-  wk.postMessage({id:++job,buf,w:W,h:H,kind:st.enc,mode:st.mode,chain:st.chain},[buf]);
+  const buf=orig.data.slice().buffer,buf2=st.stereo&&orig2?orig2.data.slice().buffer:null;
+  wk.postMessage({id:++job,buf,buf2,w:W,h:H,kind:st.enc,mode:st.mode,chain:st.chain,stereo:st.stereo,offset:st.off,view:st.view,bal:st.bal},buf2?[buf,buf2]:[buf]);
 }
 function schedule(){cancelAnimationFrame(raf);raf=requestAnimationFrame(run)}
 wk.onmessage=e=>{
   busy=false;const d=e.data;
   if(d.w===W&&d.h===H){
     out=new ImageData(new Uint8ClampedArray(d.buf),W,H);if(!cmpOn)ctx.putImageData(out,0,0);
-    cur=decodeStream(out.data,W,H,d.kind,d.mode);curMode=d.mode;stat(d.ms);buildWave();
+    const dec=b=>{const t=D[d.kind],a=new Uint8Array(b),o=new Float32Array(a.length);for(let i=0;i<a.length;i++)o[i]=t[a[i]];return o};
+    cur={L:dec(d.bL),R:d.bR?dec(d.bR):null};curMode=d.mode;stat(d.ms);buildWave();
   }
   if(pend||d.w!==W||d.h!==H)run();else $('busy').classList.remove('on');
 };
@@ -404,24 +448,28 @@ function buildWave(){
   const r=wv.getBoundingClientRect(),dpr=devicePixelRatio||1,cw=Math.max(1,Math.round(r.width*dpr)),ch=Math.max(1,Math.round(r.height*dpr));
   wv.width=cw;wv.height=ch;
   const c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');
-  g.fillStyle='rgba(255,255,255,.08)';g.fillRect(0,ch/2,cw,1);
-  if(cur){
-    const N=cur.length,mid=ch/2,amp=ch*.44;
+  const lanes=cur?(cur.R?[cur.L,cur.R]:[cur.L]):[null],lh=ch/lanes.length;
+  lanes.forEach((s,k)=>{
+    const mid=lh*(k+.5),amp=lh*.44;
+    g.fillStyle='rgba(255,255,255,.08)';g.fillRect(0,mid,cw,1);
+    if(k){g.fillStyle='rgba(255,255,255,.25)';g.fillRect(0,lh*k,cw,1)}
+    if(!s)return;const N=s.length;
     for(let x=0;x<cw;x++){
       const a=Math.floor(x*N/cw),b=Math.max(a+1,Math.floor((x+1)*N/cw)),stp=Math.max(1,Math.floor((b-a)/3000));
       let mn=1,mx=-1,ss=0,cnt=0;
-      for(let i=a;i<b;i+=stp){const v=cur[i];if(v<mn)mn=v;if(v>mx)mx=v;ss+=v*v;cnt++}
+      for(let i=a;i<b;i+=stp){const v=s[i];if(v<mn)mn=v;if(v>mx)mx=v;ss+=v*v;cnt++}
       const rms=Math.sqrt(ss/cnt);
       g.fillStyle='#5d6bd8';g.fillRect(x,mid-mx*amp,1,Math.max(1,(mx-mn)*amp));
       g.fillStyle='#a9b2ff';g.fillRect(x,mid-rms*amp,1,Math.max(1,2*rms*amp));
     }
-  }
+  });
   wcache=c;paint();
 }
 function drawWave(){
   const g=wv.getContext('2d'),cw=wv.width,ch=wv.height,dpr=devicePixelRatio||1;
   g.clearRect(0,0,cw,ch);if(wcache)g.drawImage(wcache,0,0);
   g.font=`600 ${11*dpr}px Archivo,sans-serif`;
+  if(cur&&cur.R){g.fillStyle='#fff';g.fillText('L',cw-14*dpr,14*dpr);g.fillText('R',cw-14*dpr,ch/2+14*dpr)}
   if(curMode==='seq')['R','G','B'].forEach((L,i)=>{const x=i*cw/3;if(i){g.fillStyle='rgba(255,255,255,.45)';g.fillRect(x,0,dpr,ch)}g.fillStyle=['#ff7a6b','#7be08a','#7aa5ff'][i];g.fillText(L,x+6*dpr,ch-7*dpr)});
   let lane=0;
   for(const f of st.chain)if(f.r&&f.on){g.fillStyle='#ff3b1f';g.fillRect(f.r[0]*cw,(3+lane*5)*dpr,Math.max(dpr,(f.r[1]-f.r[0])*cw),3*dpr);lane=(lane+1)%5}
@@ -454,12 +502,18 @@ function fit(){if(!W)return;const r=mon.getBoundingClientRect(),ar=W/H;let w=r.w
 new ResizeObserver(fit).observe(mon);
 new ResizeObserver(()=>buildWave()).observe(wv);
 
+function mk2(){
+  orig2=null;if(!src2||!W)return;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const s=Math.max(W/src2.width,H/src2.height),dw=src2.width*s,dh=src2.height*s;
+  g.drawImage(src2,(W-dw)/2,(H-dh)/2,dw,dh);orig2=g.getImageData(0,0,W,H);
+}
 function load(){
   if(!src)return;stop();
   const sw=src.width,sh=src.height,lim=+st.size,sc=lim?Math.min(1,lim/Math.max(sw,sh)):1;
   W=Math.max(1,Math.round(sw*sc));H=Math.max(1,Math.round(sh*sc));
   cv.width=ov.width=W;cv.height=ov.height=H;ctx.clearRect(0,0,W,H);ctx.drawImage(src,0,0,W,H);
-  orig=ctx.getImageData(0,0,W,H);out=null;cur=null;fit();stat(0);render();buildWave();schedule();
+  orig=ctx.getImageData(0,0,W,H);mk2();out=null;cur=null;fit();stat(0);render();buildWave();schedule();
 }
 function sample(){
   const c=document.createElement('canvas');c.width=1400;c.height=1000;const g=c.getContext('2d');
@@ -490,6 +544,17 @@ $('size').addEventListener('change',e=>{st.size=+e.target.value;commit();load()}
 $('rate').addEventListener('change',e=>{st.rate=+e.target.value;commit();stop();stat(0);render()});
 $('vol').addEventListener('input',e=>{st.vol=+e.target.value;if(playing)playing.gain.gain.value=st.vol;last=JSON.stringify(st);save()});
 $('undo').addEventListener('click',undo);
+$('stereo').addEventListener('change',e=>{st.stereo=e.target.value==='1';commit();stop();render();schedule()});
+$('view').addEventListener('change',e=>{st.view=e.target.value;commit();schedule()});
+$('off').addEventListener('input',e=>{st.off=fromT(QO,+e.target.value);$('offo').textContent=fmt(st.off,QO);schedule()});
+$('bal').addEventListener('input',e=>{st.bal=fromT(QB,+e.target.value);$('balo').textContent=Math.round(st.bal*100)+'% R';schedule()});
+['off','bal'].forEach(k=>$(k).addEventListener('change',()=>commit()));
+$('file2').addEventListener('change',e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!/^image\//.test(f.type)){msg('That file is not an image.');return}
+  createImageBitmap(f).then(b=>{src2=b;name2=f.name;mk2();render();stop();schedule();msg('')}).catch(()=>msg('Could not read that file as an image.'));
+});
+$('same2').addEventListener('click',()=>{src2=null;name2='';orig2=null;render();stop();schedule()});
 
 const chain=$('chain');
 chain.addEventListener('input',e=>{
@@ -499,7 +564,7 @@ chain.addEventListener('input',e=>{
 });
 chain.addEventListener('change',e=>{
   const t=e.target,c=t.closest('.fx');if(!c)return;const f=st.chain[+c.dataset.i];
-  if(t.dataset.a==='on'){f.on=t.checked;c.classList.toggle('off',!f.on);paint()}else if(t.tagName==='SELECT')f.p[t.dataset.k]=t.value;
+  if(t.dataset.a==='on'){f.on=t.checked;c.classList.toggle('off',!f.on);paint()}else if(t.dataset.ch)f.ch=t.value;else if(t.tagName==='SELECT')f.p[t.dataset.k]=t.value;
   commit();schedule();
 });
 chain.addEventListener('click',e=>{
@@ -515,7 +580,7 @@ $('add').addEventListener('click',e=>{
 });
 $('pre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.chain=P[b.dataset.p]();commit();render();schedule();paint()});
 $('rnd').addEventListener('click',()=>{
-  if(!st.chain.length){const ks=Object.keys(S);for(let j=0;j<2;j++)st.chain.push(mk(ks[Math.random()*ks.length|0]))}
+  if(!st.chain.length){const ks=Object.keys(S).filter(k=>st.stereo||!S[k].stereo);for(let j=0;j<2;j++)st.chain.push(mk(ks[Math.random()*ks.length|0]))}
   for(const f of st.chain)for(const q of S[f.type].p)f.p[q.k]=q.o?q.o[Math.random()*q.o.length|0][0]:fromT(q,Math.random()*1000);
   commit();render();schedule();
 });
@@ -535,8 +600,8 @@ function play(){
   if(!cur){msg('Still processing. Try again in a moment.');return}
   try{
     actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
-    const rate=st.rate,N=cur.length;
-    if(!abuf||abufSrc!==cur||abufRate!==rate){abuf=actx.createBuffer(1,N,rate);abuf.copyToChannel(cur,0);abufSrc=cur;abufRate=rate}
+    const rate=st.rate,N=cur.L.length;
+    if(!abuf||abufSrc!==cur||abufRate!==rate){abuf=actx.createBuffer(cur.R?2:1,N,rate);abuf.copyToChannel(cur.L,0);if(cur.R)abuf.copyToChannel(cur.R,1);abufSrc=cur;abufRate=rate}
     const a=sel?sel[0]:cursor,b=sel?sel[1]:1,s0=Math.floor(a*N),s1=Math.max(s0+1,Math.floor(b*N));
     const node=actx.createBufferSource(),gain=actx.createGain();gain.gain.value=st.vol;node.buffer=abuf;node.connect(gain).connect(actx.destination);
     node.start(0,s0/rate,(s1-s0)/rate);
@@ -577,7 +642,7 @@ $('save').addEventListener('click',()=>{
 });
 
 $('exp').addEventListener('click',async()=>{
-  const json=JSON.stringify({app:'databender',version:1,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,chain:st.chain},null,2);
+  const json=JSON.stringify({app:'databender',version:2,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,stereo:st.stereo,view:st.view,off:st.off,bal:st.bal,chain:st.chain},null,2);
   const name=fname+'-settings.json';
   if(dl){try{await dl.save({filename:name,data:json});msg('Saved '+name);return}catch(err){if(err&&err.code==='declined'){msg('Export cancelled.');return}}}
   try{await navigator.clipboard.writeText(json);msg('Settings copied to the clipboard as JSON. Paste into a .json file to keep them.')}catch(e){msg('Could not export settings in this view.')}
