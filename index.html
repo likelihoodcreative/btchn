@@ -245,6 +245,23 @@ function encodeStream(s,px,w,h,kind,mode){
 }
 </script>
 
+<div class="sbox" id="sbox" hidden role="dialog" aria-modal="true" aria-labelledby="stxt">
+  <div class="sin">
+    <p id="stxt"></p>
+    <img id="simg" alt="Processed image to save">
+    <textarea id="sjson" readonly hidden aria-label="Settings JSON"></textarea>
+    <button id="sclose">Close</button>
+  </div>
+</div>
+<style>
+.sbox{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.8);display:grid;place-items:center;padding:24px}
+.sbox[hidden]{display:none}
+.sin{background:var(--bg);color:var(--ink);border-radius:12px;padding:18px;display:grid;gap:12px;max-width:min(92vw,1200px);max-height:92vh}
+.sin p{margin:0;font-size:15px}
+.sin img{max-width:100%;max-height:72vh;object-fit:contain;justify-self:center}
+.sin textarea{width:min(80vw,640px);height:50vh;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--card);color:var(--ink)}
+.sin button{justify-self:end}
+</style>
 <script type="text/plain" id="wk">
 function coef(p){
   const w=2*Math.PI*Math.min(.49,p.cut),c=Math.cos(w),sn=Math.sin(w),al=sn/(2*p.q),A=Math.pow(10,p.gain/40),sA=2*Math.sqrt(A)*al;
@@ -622,17 +639,51 @@ cmp.addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
 cmp.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();e.stopPropagation();show(true)}});
 cmp.addEventListener('keyup',()=>show(false));
 
-let dl=null;
-(async()=>{try{if(window.claude&&typeof window.claude.use==='function')dl=await window.claude.use('downloads')}catch(e){dl=null}})();
+let dl=null,dlP=null;
+const framed=(()=>{try{return window.top!==window.self}catch(e){return true}})();
+const hasUse=()=>!!(window.claude&&typeof window.claude.use==='function');
+function getDl(){
+  if(dl)return Promise.resolve(dl);
+  if(!dlP)dlP=(async()=>{
+    for(let i=0;i<30&&!hasUse();i++)await new Promise(r=>setTimeout(r,100));
+    if(!hasUse())return null;
+    try{return await window.claude.use('downloads')}catch(e){return null}
+  })().then(v=>{dl=v;if(!v)dlP=null;return v});
+  return dlP;
+}
+getDl();
+function directDownload(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+let sUrl=null;
+async function saveBox(blob,name,isText){
+  if(sUrl){URL.revokeObjectURL(sUrl);sUrl=null}
+  $('simg').hidden=isText;$('sjson').hidden=!isText;
+  if(isText){$('sjson').value=await blob.text();$('stxt').textContent='Select all and copy this text into a file named '+name+'.'}
+  else{sUrl=URL.createObjectURL(blob);$('simg').src=sUrl;$('stxt').textContent='This view can\'t save files directly. Right-click the image (or long-press on a phone) and choose Save image.'}
+  $('sbox').hidden=false;$('sclose').focus();
+}
+function closeBox(){$('sbox').hidden=true;$('simg').removeAttribute('src');if(sUrl){URL.revokeObjectURL(sUrl);sUrl=null}}
+$('sclose').addEventListener('click',closeBox);
+$('sbox').addEventListener('click',e=>{if(e.target.id==='sbox')closeBox()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sbox').hidden)closeBox()});
+async function deliver(blob,name,isText){
+  msg('Saving…');
+  const d=await getDl();
+  if(d){
+    try{await d.save({filename:name,data:blob});msg('Saved '+name);return}
+    catch(err){const c=err&&err.code;if(c==='declined'){msg('Save cancelled.');return}if(c==='rate_limited'){msg('A save prompt is already open.');return}}
+  }
+  if(!framed){directDownload(blob,name);msg('Downloaded '+name);return}
+  msg('');saveBox(blob,name,isText);
+}
 $('save').addEventListener('click',()=>{
   if(!out){msg('Still processing. Try again in a moment.');return}
-  show(false);ctx.putImageData(out,0,0);
-  cv.toBlob(async b=>{
-    if(!b){msg('Could not encode the PNG.');return}
-    if(!dl){msg('Saving is not available in this view. Right-click the image and choose Save image as.');return}
-    try{await dl.save({filename:fname+'-databent.png',data:b});msg('Saved '+fname+'-databent.png')}
-    catch(err){const c=err&&err.code;msg(c==='declined'?'Save cancelled.':c==='rate_limited'?'A save prompt is already open.':'Could not save: '+((err&&err.message)||'unavailable here')+'. Right-click the image to save it instead.')}
-  },'image/png');
+  show(false);msg('Saving…');
+  const c=document.createElement('canvas');c.width=out.width;c.height=out.height;c.getContext('2d').putImageData(out,0,0);
+  const name=fname+'-databent.png';
+  setTimeout(()=>{
+    let b;try{const s=atob(c.toDataURL('image/png').split(',')[1]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);b=new Blob([u],{type:'image/png'})}catch(e){msg('Could not encode the PNG.');return}
+    deliver(b,name,false);
+  },0);
 });
 
 $('fresh').addEventListener('click',()=>{
@@ -643,8 +694,7 @@ $('fresh').addEventListener('click',()=>{
 $('exp').addEventListener('click',async()=>{
   const json=JSON.stringify({app:'databender',version:2,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,stereo:st.stereo,view:st.view,off:st.off,bal:st.bal,chain:st.chain},null,2);
   const name=fname+'-settings.json';
-  if(dl){try{await dl.save({filename:name,data:json});msg('Saved '+name);return}catch(err){if(err&&err.code==='declined'){msg('Export cancelled.');return}}}
-  try{await navigator.clipboard.writeText(json);msg('Settings copied to the clipboard as JSON. Paste into a .json file to keep them.')}catch(e){msg('Could not export settings in this view.')}
+  deliver(new Blob([json],{type:'application/json'}),name,true);
 });
 $('imp').addEventListener('change',e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
