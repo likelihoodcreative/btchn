@@ -128,7 +128,8 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
 .acts{display:flex;gap:8px;margin-top:10px}
 .acts button,.imp{flex:1}
 .imp{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:8px;cursor:pointer;position:relative}
-.imp:hover{border-color:var(--ink)}.imp:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.imp:hover{border-color:var(--ink)}
+.imp.orng{background:#ff8a1f;border-color:#ff8a1f;color:#111;font-weight:700}.imp.orng:hover{background:#ff9d42;border-color:#ff9d42}.imp:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .imp input{position:absolute;opacity:0;width:1px;height:1px}
 </style>
 <aside class="rack">
@@ -178,7 +179,7 @@ input[type=range]{accent-color:var(--acc);width:100%;height:28px;margin:0}
     </div>
     <div id="stOpts" class="stopts" hidden>
       <p class="src" id="rname">Right: same image as left</p>
-      <div class="acts"><label class="imp"><input type="file" id="file2" accept="image/*">Open right image</label><button id="same2">Use same image</button></div>
+      <div class="acts"><label class="imp orng"><input type="file" id="file2" accept="image/*">Open right image</label><button id="same2">Use same image</button></div>
       <label class="pr"><span>R offset</span><input type="range" id="off" min="0" max="1000" aria-label="Right channel offset"><output id="offo"></output></label>
       <label class="pr"><span>Mix</span><input type="range" id="bal" min="0" max="1000" aria-label="Right channel share of the mix"><output id="balo"></output></label>
     </div>
@@ -249,7 +250,7 @@ function coef(p){
   let b0,b1,b2,a0,a1,a2;
   switch(p.type){
     case'hp':b0=(1+c)/2;b1=-(1+c);b2=b0;a0=1+al;a1=-2*c;a2=1-al;break;
-    case'bp':b0=al;b1=0;b2=-al;a0=1+al;a1=-2*c;a2=1-al;break;
+    case'notch':b0=1;b1=-2*c;b2=1;a0=1+al;a1=-2*c;a2=1-al;break;
     case'ls':b0=A*((A+1)-(A-1)*c+sA);b1=2*A*((A-1)-(A+1)*c);b2=A*((A+1)-(A-1)*c-sA);a0=(A+1)+(A-1)*c+sA;a1=-2*((A-1)+(A+1)*c);a2=(A+1)+(A-1)*c-sA;break;
     case'hs':b0=A*((A+1)+(A-1)*c+sA);b1=-2*A*((A-1)+(A+1)*c);b2=A*((A+1)+(A-1)*c-sA);a0=(A+1)-(A-1)*c+sA;a1=2*((A-1)-(A+1)*c);a2=(A+1)-(A-1)*c-sA;break;
     default:b0=(1-c)/2;b1=1-c;b2=b0;a0=1+al;a1=-2*c;a2=1-al;
@@ -287,16 +288,10 @@ const FX={
   },
   filter(s,p){const c=coef(p);let x1=0,x2=0,y1=0,y2=0;for(let n=0;n<s.length;n++){const x=s[n],y=c[0]*x+c[1]*x1+c[2]*x2-c[3]*y1-c[4]*y2;x2=x1;x1=x;y2=y1;y1=y;s[n]=y}},
   distortion(s,p){const d=p.drive,k=Math.tanh(d),m=p.mix;for(let n=0;n<s.length;n++)s[n]=s[n]*(1-m)+Math.tanh(d*s[n])/k*m},
-  bitcrush(s,p){const L=Math.pow(2,Math.round(p.bits)-1),h=Math.max(1,Math.round(p.hold));let v=0;for(let n=0;n<s.length;n++){if(n%h===0)v=Math.round(s[n]*L)/L;s[n]=v}},
-  reverse(s,p,R){
-    const rev=(i,j)=>{while(i<j){const t=s[i];s[i]=s[j];s[j]=t;i++;j--}};
-    if(p.pattern==='whole'){rev(0,s.length-1);return}
-    const L=Math.max(2,Math.round(p.len*R));
-    for(let a=0,c=0;a<s.length;a+=L,c++){if(p.pattern==='alt'&&c%2)continue;rev(a,Math.min(a+L,s.length)-1)}
-  },
-  amplify(s,p){const g=Math.pow(10,p.gain/20)*(p.pol==='inv'?-1:1);for(let n=0;n<s.length;n++)s[n]*=g}
+  reverse(s){let i=0,j=s.length-1;while(i<j){const t=s[i];s[i]=s[j];s[j]=t;i++;j--}},
+  amplify(s,p){const g=Math.pow(10,p.gain/20);for(let n=0;n<s.length;n++)s[n]*=g},
+  invert(s){for(let n=0;n<s.length;n++)s[n]=-s[n]}
 };
-function crossfeed(l,r,p){const a=p.amount*.5,sg=p.pol==='inv'?-1:1;for(let i=0;i<l.length;i++){const x=l[i],y=r[i];l[i]=x*(1-a)+sg*y*a;r[i]=y*(1-a)+sg*x*a}}
 onmessage=e=>{
   const{id,buf,buf2,w,h,kind,mode,chain,stereo,offset,view,bal}=e.data,t0=performance.now(),px=new Uint8ClampedArray(buf);
   const L=decodeStream(px,w,h,kind,mode),N=L.length,R=mode==='seq'?w:w*(mode==='rgbx'?4:3);
@@ -310,7 +305,6 @@ onmessage=e=>{
   for(const f of chain){
     if(!f.on)continue;
     let a=0,b=N;if(f.r){a=Math.max(0,Math.floor(f.r[0]*N));b=Math.min(N,Math.max(a+2,Math.ceil(f.r[1]*N)))}
-    if(f.type==='crossfeed'){if(Rs)crossfeed(sub(L,a,b),sub(Rs,a,b),f.p);continue}
     if(!FX[f.type])continue;
     const ch=f.ch||'both';
     if(!Rs||ch!=='R')FX[f.type](sub(L,a,b),f.p,R);
@@ -334,12 +328,11 @@ const S={
   reverb:{n:'Reverb',p:[{k:'size',l:'Size',min:.05,max:40,log:1,d:2,u:' rows'},{k:'room',l:'Tail',min:.3,max:.97,d:.82},{k:'damp',l:'Damping',min:0,max:1,d:.4},{k:'mix',l:'Wet',min:0,max:1,d:.5}]},
   phaser:{n:'Phaser',p:[{k:'rate',l:'Rate',min:.5,max:400,log:1,d:24},{k:'depth',l:'Depth',min:0,max:1,d:.7},{k:'stages',l:'Stages',min:2,max:12,step:2,d:4},{k:'fb',l:'Feedback',min:-.95,max:.95,d:.5},{k:'mix',l:'Wet',min:0,max:1,d:.5}]},
   wahwah:{n:'Wahwah',p:[{k:'rate',l:'Rate',min:.5,max:400,log:1,d:12},{k:'freq',l:'Centre',min:.001,max:.15,log:1,d:.01},{k:'depth',l:'Depth',min:0,max:5,d:2.5,u:' oct'},{k:'res',l:'Resonance',min:.5,max:10,d:3},{k:'mix',l:'Wet',min:0,max:1,d:.8}]},
-  filter:{n:'Filter',p:[{k:'type',l:'Type',o:[['lp','Low-pass'],['hp','High-pass'],['bp','Band-pass'],['ls','Bass boost'],['hs','Treble boost']],d:'lp'},{k:'cut',l:'Cutoff',min:.0005,max:.49,log:1,d:.02},{k:'q',l:'Q',min:.3,max:20,log:1,d:.9},{k:'gain',l:'Boost',min:-24,max:24,d:12,u:' dB'}]},
+  filter:{n:'Filter',p:[{k:'type',l:'Type',o:[['lp','Low-pass'],['hp','High-pass'],['notch','Notch'],['ls','Bass boost'],['hs','Treble boost']],d:'lp'},{k:'cut',l:'Cutoff',min:.0005,max:.49,log:1,d:.02},{k:'q',l:'Q',min:.3,max:20,log:1,d:.9},{k:'gain',l:'Boost',min:-24,max:24,d:12,u:' dB'}]},
   distortion:{n:'Distortion',p:[{k:'drive',l:'Drive',min:1,max:60,log:1,d:8},{k:'mix',l:'Wet',min:0,max:1,d:1}]},
-  bitcrush:{n:'Bitcrush',p:[{k:'bits',l:'Bits',min:1,max:12,step:1,d:4},{k:'hold',l:'Hold',min:1,max:64,step:1,d:2,u:' smp'}]},
-  reverse:{n:'Reverse',p:[{k:'pattern',l:'Pattern',o:[['whole','Whole range'],['alt','Every other chunk'],['all','Every chunk']],d:'whole'},{k:'len',l:'Chunk',min:.01,max:100,log:1,d:1,u:' rows'}]},
-  amplify:{n:'Amplify',p:[{k:'gain',l:'Gain',min:-24,max:24,d:6,u:' dB'},{k:'pol',l:'Polarity',o:[['norm','Normal'],['inv','Inverted']],d:'norm'}]},
-  crossfeed:{n:'Crossfeed',stereo:1,p:[{k:'amount',l:'Amount',min:0,max:1,d:.5},{k:'pol',l:'Polarity',o:[['norm','Normal (blend)'],['inv','Inverted (difference)']],d:'norm'}]}
+  reverse:{n:'Reverse',p:[]},
+  amplify:{n:'Amplify',p:[{k:'gain',l:'Gain',min:-24,max:24,d:6,u:' dB'}]},
+  invert:{n:'Invert',p:[]}
 };
 const mk=t=>{const p={};for(const q of S[t].p)p[q.k]=q.d;return{type:t,on:true,ch:'both',r:null,p}};
 const fx=(t,o,r)=>{const f=mk(t);Object.assign(f.p,o||{});if(r)f.r=r;return f};
@@ -348,9 +341,9 @@ const P={
   'Row smear':()=>[fx('echo',{delay:1.003,decay:.8}),fx('filter',{type:'lp',cut:.05})],
   'Cathedral':()=>[fx('reverb',{size:3,room:.88,damp:.3,mix:.6})],
   'Phase shift':()=>[fx('phaser',{rate:30,depth:.8,stages:6,fb:.6,mix:.5})],
-  'Crushed wah':()=>[fx('wahwah'),fx('bitcrush',{bits:3,hold:3})],
-  'Mirror cuts':()=>[fx('reverse',{pattern:'alt',len:.5}),fx('echo',{delay:2.25,decay:.4})],
-  'Spliced':()=>[fx('reverse',{pattern:'whole'},[.30,.42]),fx('echo',{delay:3.5,decay:.6},[.55,.75]),fx('bitcrush',{bits:2,hold:6},[.82,.86])],
+  'Wah drive':()=>[fx('wahwah'),fx('distortion',{drive:24})],
+  'Mirror cuts':()=>[fx('reverse',{},[.18,.3]),fx('reverse',{},[.52,.6]),fx('invert',{},[.75,.8]),fx('echo',{delay:2.25,decay:.4})],
+  'Spliced':()=>[fx('reverse',{},[.30,.42]),fx('echo',{delay:3.5,decay:.6},[.55,.75]),fx('amplify',{gain:18},[.82,.86])],
   'Overdrive':()=>[fx('amplify',{gain:9}),fx('distortion',{drive:20})]
 };
 let st={enc:'ulaw',mode:'seq',size:1600,rate:44100,vol:.35,stereo:false,view:'mix',off:0,bal:.5,chain:[fx('echo',{delay:.5,decay:.55}),fx('phaser',{},[.35,.65])]};
