@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Databender</title>
+<title>Audatamosh</title>
 <style>
+@font-face{font-family:'ABC Areal';src:url('https://mxwlsn.s3.dualstack.us-east-1.amazonaws.com/open/ABCAreal/ABC%20Areal/WOFF2/ABCAreal-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'ABC Areal';src:url('https://mxwlsn.s3.dualstack.us-east-1.amazonaws.com/open/ABCAreal/ABC%20Areal/WOFF2/ABCAreal-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'ABC Areal Mono';src:url('https://mxwlsn.s3.dualstack.us-east-1.amazonaws.com/open/ABCAreal/ABC%20Areal%20Mono/WOFF2/ABCArealMono-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
 /* Laid out like a classic multitrack audio editor, because that is where the technique comes from. */
 :root{color-scheme:light;--bar:#f7f7f9;--btn:#dcdee6;--btnh:#cdd0db;--line:#d5d7df;--ink:#16171d;--mute:#5d6070;--desk:#333648;--clip:#eff1ff;--head:#ccd6f5;--trk:#dce6ff;--pill:#c1d1e0;--wave:#6464d2;--sel:#a9c1f2;--blue:#3a82e4;--rec:#9c2b2b;--go:#4d8f6b;--acc:#d9472b}
 *{box-sizing:border-box;min-width:0}
@@ -116,7 +119,7 @@ select{height:30px;border:1px solid #c4c7d2;border-radius:5px;background:#fff;pa
 /* retro skin: early 2000s desktop audio editor */
 :root{--bar:#d4d0c8;--btn:#d4d0c8;--btnh:#dedad2;--line:#808080;--ink:#000;--mute:#222;--desk:#808080;--clip:#c0c0c0;--head:#d4d0c8;--trk:#d4d0c8;--pill:#d4d0c8;--blue:#0a246a;--acc:#a00000;
 --up:inset -1px -1px #404040,inset 1px 1px #fff,inset -2px -2px #808080,inset 2px 2px #ece9e2;--dn:inset -1px -1px #fff,inset 1px 1px #808080,inset -2px -2px #d4d0c8,inset 2px 2px #404040}
-body{font:12px/1.35 Tahoma,"MS Sans Serif",Verdana,Geneva,sans-serif}
+body{font:12px/1.35 "ABC Areal",Arial,Helvetica,sans-serif}
 .app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;box-shadow:var(--up);padding:3px}
 .ttl,.rk,.imgw::before{background:linear-gradient(90deg,#0a246a,#a6caf0);color:#fff;font-weight:700;font-size:12px}
 .ttl{display:flex;align-items:center;gap:7px;padding:4px 6px}.ttl svg{width:16px;height:16px}
@@ -160,7 +163,7 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;background:var(--bar)
 #vs{background:#d4d0c8;margin-top:3px;min-height:calc(100% - 3px);border:0;border-left:1px solid #808080}
 .clip{margin:3px 3px 0 0;border:1px solid #000;border-radius:0}
 .clip .nm{border-bottom:1px solid #404040;font-size:11px}
-.lcd{background:#fff;color:#000;border-radius:0;box-shadow:var(--dn);font:400 22px/1 "Courier New",Courier,monospace;padding:8px 10px}
+.lcd{background:#fff;color:#000;border-radius:0;box-shadow:var(--dn);font:400 22px/1 "ABC Areal Mono","Courier New",Courier,monospace;padding:8px 10px}
 .lc2 .lcd{font-size:13px;padding:4px 8px}
 .stbar{border:0;padding:3px;gap:3px;color:#000;font-size:11.5px}.stbar>*{box-shadow:inset 1px 1px #808080,inset -1px -1px #fff;padding:3px 8px;flex:1}.stbar .msg:empty{flex:0 0 160px}
 ::-webkit-scrollbar{width:16px}::-webkit-scrollbar-track{background:#ebe8e2}::-webkit-scrollbar-thumb{background:#d4d0c8;box-shadow:var(--up)}
@@ -197,7 +200,7 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;background:var(--bar)
 .stbar .msg:empty{display:none}
 .mn button[aria-checked=true]::before{content:"";position:absolute;left:7px;top:9px;width:6px;height:6px;border-radius:50%;background:currentColor}
 [hidden]{display:none!important}
-.raw .f:nth-child(2){flex:2.4 1 124px}.raw{gap:4px;padding-right:6px}.raw select{padding:0 1px}.raw .f{min-width:0}.sl{grid-template-columns:90px 1fr!important}
+.raw .f:nth-child(1){flex:1.7 1 88px}.raw .f:nth-child(2){flex:2 1 120px}.raw{gap:4px;padding-right:6px}.raw select{padding:0 1px}.raw .f{min-width:0}.sl{grid-template-columns:90px 1fr!important}
 .ps{grid-template-columns:repeat(auto-fit,minmax(218px,1fr))!important;gap:0 14px!important}.rg{gap:4px!important}.rg b{white-space:nowrap;font-size:11px}.rg button{padding:0 5px!important;font-size:11px;white-space:nowrap}
 @media(max-width:939px){.raw{flex-wrap:wrap}.raw .f{flex:1 1 90px!important}.tp b{flex:1 0 100%}#clock{font-size:17px;padding:14px 4px}.tb[aria-label=Transport]{flex-basis:100%;gap:9px}.tb.raw,.tb.pre,.tb.act2{flex-basis:100%}.tp .lc2{flex:1 0 100%}.tp .lcd{flex:1;text-align:center}.stage{overflow:hidden}body{overflow:auto}.app{height:auto}.cols{display:block}.stage{height:auto}.track{height:340px;flex:none}.rack{max-height:none!important}.fx{grid-template-columns:1fr}.fx header{display:flex}.tp{flex-wrap:wrap}.tp label{display:grid!important}#chain{max-height:none}}
 .sum{display:none}
@@ -211,7 +214,7 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;background:var(--bar)
 </head>
 <body>
 <div class="app">
-<div class="ttl"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h16v16H0z" fill="#c0c0c0"/><path d="M1 8h2V5h2v6h2V2h2v12h2V6h2v3h2" fill="none" stroke="#1414a0" stroke-width="1.6"/></svg><h1>Databender</h1></div>
+<div class="ttl"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h16v16H0z" fill="#c0c0c0"/><path d="M1 8h2V5h2v6h2V2h2v12h2V6h2v3h2" fill="none" stroke="#1414a0" stroke-width="1.6"/></svg><h1>Audatamosh</h1></div>
 <nav class="menus" aria-label="Menus">
   <div class="mb"><button aria-haspopup="true" aria-expanded="false">File</button><div class="mn">
     <label class="it">Open image…<input type="file" id="file" accept="image/*"></label>
@@ -246,7 +249,7 @@ input[type=range]::-moz-range-thumb{width:11px;height:20px;background:var(--bar)
     <div><label class="sl">Black and white<input type="range" id="bw" min="0" max="100"></label><label class="sl">Contrast<input type="range" id="con" min="0" max="100"></label></div>
   </div>
   <div class="tb raw" role="group" aria-label="Import raw data">
-    <label class="f">Encoding<select id="enc"><option value="ulaw">U-Law</option><option value="alaw">A-Law</option><option value="u8">Unsigned 8-bit PCM</option><option value="s8">Signed 8-bit PCM</option></select></label>
+    <label class="f">Encoding<select id="enc"><option value="ulaw">U-Law</option><option value="alaw">A-Law</option><option value="u8">Unsigned 8-bit</option><option value="s8">Signed 8-bit</option></select></label>
     <label class="f">Byte order<select id="mode"><option value="rgb">RGB, 24-bit</option><option value="rgbx">RGBX, 32-bit</option><option value="seq">R, then G, then B</option></select></label>
     <label class="f">Channels<select id="stereo"><option value="0">1 (Mono)</option><option value="1">2 (Stereo)</option></select></label>
     <label class="f">Rate<select id="rate"><option value="8000">8000 Hz</option><option value="22050">22050 Hz</option><option value="44100">44100 Hz</option><option value="96000">96000 Hz</option></select></label>
@@ -597,7 +600,7 @@ function ruler(n){
 function drawWave(){
   const g=wv.getContext('2d'),cw=wv.width,ch=wv.height,dpr=devicePixelRatio||1;
   g.clearRect(0,0,cw,ch);if(wcache)g.drawImage(wcache,0,0);
-  g.font=`700 ${11*dpr}px system-ui,sans-serif`;clock();
+  g.font=`700 ${11*dpr}px ${getComputedStyle(document.body).fontFamily}`;clock();
   if(cur&&cur.R){g.fillStyle='#1d1f33';g.fillText('L',cw-14*dpr,14*dpr);g.fillText('R',cw-14*dpr,ch/2+14*dpr)}
   if(curMode==='seq')['R','G','B'].forEach((L,i)=>{const x=i*cw/3;if(i){g.fillStyle='rgba(29,31,51,.8)';g.fillRect(x,0,dpr,ch)}g.fillStyle=['#d33a2c','#1f8a46','#2457d6'][i];g.fillRect(x+4*dpr,ch-20*dpr,16*dpr,16*dpr);g.fillStyle='#fff';g.textAlign='center';g.fillText(L,x+12*dpr,ch-8*dpr);g.textAlign='left'});
   let lane=0;
@@ -653,6 +656,7 @@ q1('.vsw').addEventListener('click',e=>{const b=e.target.closest('button');if(b)
 addEventListener('keydown',e=>{if(e.key.toLowerCase()==='b'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/^(SELECT|TEXTAREA)$/.test(e.target.tagName)&&innerWidth>=940)setV(vp==='pair'?'auto':'pair')});
 $('vw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;vp=b.dataset.v;try{localStorage.setItem('databenderView',vp)}catch(x){}fit()});
 addEventListener('resize',fit);
+if(document.fonts)document.fonts.addEventListener('loadingdone',()=>{if(cur)drawWave()});
 fit();
 new ResizeObserver(()=>buildWave()).observe(wv);
 
@@ -842,7 +846,7 @@ $('fresh').addEventListener('click',()=>{
   commit();load();msg('Cleared. Undo brings it back.');
 });
 $('exp').addEventListener('click',async()=>{
-  const json=JSON.stringify({app:'databender',version:2,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,stereo:st.stereo,view:st.view,off:st.off,bal:st.bal,bw:st.bw,con:st.con,chain:st.chain},null,2);
+  const json=JSON.stringify({app:'audatamosh',version:2,enc:st.enc,mode:st.mode,size:st.size,rate:st.rate,vol:st.vol,stereo:st.stereo,view:st.view,off:st.off,bal:st.bal,bw:st.bw,con:st.con,chain:st.chain},null,2);
   const name=fname+'-settings.json';
   deliver(new Blob([json],{type:'application/json'}),name,true);
 });
